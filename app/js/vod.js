@@ -759,12 +759,15 @@
 
   function currentCat(K) { return K.mode === 'grid' && K.grid.src !== 'search' ? K.grid.src : 'home'; }
 
-  // The rows view for 'home', else the grid of that row's titles.
+  // The rows view for 'home', else the grid of that row's titles. Both start at the top.
   function showCat(K, id) {
     var row = null;
     if (K.query) clearSearch(K);
     K.rows.forEach(function (r) { if (r.id === id) row = r; });
-    if (row) openGrid(V.kind, K, row.name, row.id); else K.mode = 'rows';
+    if (row) { openGrid(V.kind, K, row.name, row.id); return; }
+    K.mode = 'rows';
+    K.r = 0;
+    for (var p in K.pos) if (K.pos[p].i || K.pos[p].off) { K.pos = {}; K.ver++; break; }   // ver: redraw the strips
   }
 
   function openRail(K) {
@@ -777,7 +780,10 @@
 
   function closeRail(K) {
     var dr = K.rail;
-    if (railTimer) { clearTimeout(railTimer); railTimer = 0; showCat(K, dr.list[dr.i].id); }
+    clearTimeout(railTimer);
+    // Always from the top, also when this category was already open. Search results the rail opened over stay.
+    if (railTimer || !K.query.trim()) showCat(K, dr.list[dr.i].id);
+    railTimer = 0;
     K.rail = null;
     K.zone = K.mode === 'grid' ? 'grid' : 'rows';
     renderBrowse();

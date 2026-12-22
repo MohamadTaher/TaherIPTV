@@ -1279,7 +1279,7 @@
     S.catMode = mode;
     S.catHeld = false;
     showCats(c);
-    if (!mode) buildView(false);
+    if (!mode) { buildView(false); S.listIndex = 0; }
     render();
   }
 
@@ -1352,6 +1352,7 @@
         break;
       case KEY.ENTER: case KEY.RIGHT:
         S.zone = 'list';
+        S.listIndex = 0;      // also when this category was already open
         break;
       case KEY.BACK: go('home'); return;
       case KEY.GREEN: setCatMode('reorder'); return;
