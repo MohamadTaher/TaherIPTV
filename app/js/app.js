@@ -637,7 +637,7 @@
     if (S.screen !== 'live' && S.screen !== 'playlists') return;
     S.state = state;
     S.stateDetail = detail;
-    document.body.classList.toggle('has-video', !!S.playing && isLive());
+    document.body.classList.toggle('has-video', !!S.playing && (isLive() || Player.holding()));
     renderList();
     renderLive();
     if (state === 'error' && S.mode === 'full') showOsd();
@@ -986,7 +986,8 @@
 
   function renderFullState() {
     var el = $('full-state'), html = '';
-    if (S.state === 'loading') html = '<div class="spinner"></div>Connecting…';
+    // While the old channel still plays there is no spinner over it; the info bar shows 'Connecting'.
+    if (S.state === 'loading') html = Player.holding() ? '' : '<div class="spinner"></div>Connecting…';
     else if (S.state === 'buffering') html = '<div class="spinner"></div>Buffering…';
     else if (S.state === 'error') html = 'Stream unavailable<small>' + esc(S.stateDetail || 'The channel may be offline or geo-blocked') + '</small>';
     el.innerHTML = html;
@@ -1279,7 +1280,7 @@
     S.catMode = mode;
     S.catHeld = false;
     showCats(c);
-    if (!mode) buildView(false);
+    if (!mode) { buildView(false); S.listIndex = 0; }
     render();
   }
 
@@ -1352,6 +1353,7 @@
         break;
       case KEY.ENTER: case KEY.RIGHT:
         S.zone = 'list';
+        S.listIndex = 0;      // also when this category was already open
         break;
       case KEY.BACK: go('home'); return;
       case KEY.GREEN: setCatMode('reorder'); return;
