@@ -107,13 +107,37 @@
   }
 
   // Image with tinted initials behind it; the initials show when there is no image or it fails.
+  // A live channel whose own icon is missing or dead gets the public one (js/epg.js).
   function logoHtml(ch, cls) {
-    var src = ch.logo || ch.poster || '';
-    var html = '<span class="' + cls + '"><span class="ini" style="background:' + tint(ch.name) + '">' + esc(initials(ch.name)) + '</span>';
-    if (src) {
-      html += '<img src="' + esc(src) + '" onload="this.parentNode.className+=\' has-img\'" onerror="this.parentNode.removeChild(this)">';
+    var srcs = [ch.logo || ch.poster || '', ch.url && !ch.kind ? Epg.logo(ch) : ''].filter(function (src) {
+      return src && images[src] !== false && !deadHost(src);
+    });
+    var html = '<span class="ini" style="background:' + tint(ch.name) + '">' + esc(initials(ch.name)) + '</span>';
+    if (srcs.length) {
+      html += '<img src="' + esc(srcs[0]) + '"' + (srcs[1] ? ' data-alt="' + esc(srcs[1]) + '"' : '') +
+        ' referrerpolicy="no-referrer" onload="App.image(this, true)" onerror="App.image(this, false)">';
     }
-    return html + '</span>';
+    // An image that loaded before shows at once, so the initials do not flash on every key press.
+    return '<span class="' + cls + (images[srcs[0]] ? ' has-img' : '') + '">' + html + '</span>';
+  }
+
+  var images = {};         // image address -> true (loaded) | false (failed)
+  var hosts = {};          // server -> images that failed there, or -1 once one loaded
+  var DEAD_AFTER = 5;      // a server that only fails is not asked any more (providers often list dead icons)
+
+  function hostOf(src) { return (/^[a-z]+:\/\/([^\/]+)/i.exec(src) || ['', ''])[1]; }
+  function deadHost(src) { return hosts[hostOf(src)] >= DEAD_AFTER; }
+
+  function imageDone(img, ok) {
+    var src = img.getAttribute('src'), host = hostOf(src), alt = img.getAttribute('data-alt'), box = img.parentNode;
+    if (images[src] === undefined) hosts[host] = ok || hosts[host] === -1 ? -1 : (hosts[host] || 0) + 1;
+    // Imgur answers for a deleted image with a grey 161x81 one.
+    if (ok && host === 'i.imgur.com' && img.naturalWidth === 161 && img.naturalHeight === 81) ok = false;
+    images[src] = ok;
+    if (!box) return;
+    if (ok) box.classList.add('has-img');
+    else if (alt) { img.removeAttribute('data-alt'); img.setAttribute('src', alt); }
+    else box.removeChild(img);
   }
 
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
@@ -924,12 +948,17 @@
     }
   }
 
+  // A programme's times ('20:00 – 21:45') and how much of it has passed, in percent.
+  function span(p) { return hhmm(new Date(p.start)) + ' – ' + hhmm(new Date(p.end)); }
+  function passed(p) { return clamp(100 * (Date.now() - p.start) / (p.end - p.start), 0, 100); }
+
   // Parts that change while a stream plays: badges, progress, now/next. Called every second.
   function renderLive() {
     var ch = S.view[S.listIndex];
     var on = !!ch && sameCh(ch, S.playing);
     var p = on ? Player.info() : null;
     var badges = '', time = '', title = '', pct = 0, next = '';
+    var g = ch ? Epg.now(ch, 3) : null, none = g && g.loading ? 'Looking for the programme guide…' : 'No programme guide for this channel';
 
     if (ch) {
       if (on) {
@@ -947,14 +976,21 @@
       title = 'Now playing';
       pct = 100 * p.time / p.duration;
       next = 'Press <b>OK</b> for full screen';
+    } else if (g && (g.now || g.next.length)) {
+      if (g.now) {
+        time = span(g.now);
+        title = g.now.title;
+        pct = passed(g.now);
+      } else title = 'Nothing listed right now';
+      next = g.next.map(function (n) { return '<div class="epg-row"><b>' + hhmm(new Date(n.start)) + '</b>' + esc(n.title) + '</div>'; }).join('');
     } else if (on) {
       time = isLive() ? 'Live now' : '';
       title = isLive() ? 'Now playing' : S.state === 'loading' ? 'Connecting…' : S.state === 'buffering' ? 'Buffering…' : '';
       pct = isLive() ? 100 : 0;
-      next = 'No programme guide for this channel · <b>OK</b> full screen';
+      next = none + ' · <b>OK</b> full screen';
     } else if (ch) {
       title = 'Press OK to watch';
-      next = 'No programme guide for this channel';
+      next = none;
     }
 
     $('i-badges').innerHTML = badges;
@@ -976,8 +1012,13 @@
     }
     $('o-num').textContent = ch.num;
     $('o-name').innerHTML = esc(ch.name) + ' ' + rowHearts(ch, false);
-    $('o-now').innerHTML = '<span class="k">Now</span>' + (p.duration > 0 ? dur(p.time) + ' / ' + dur(p.duration) : isLive() ? 'Live' : esc(S.state));
-    $('o-next').innerHTML = '<span class="k">Group</span><span class="v">' + esc(ch.group) + '</span>';
+    var g = p.duration > 0 ? { now: null, next: [] } : Epg.now(ch, 1), n = g.next[0];
+    $('o-now').innerHTML = '<span class="k">Now</span>' + (g.now ? esc(g.now.title) + '<span class="k t">' + span(g.now) + '</span>'
+      : p.duration > 0 ? dur(p.time) + ' / ' + dur(p.duration) : isLive() ? 'Live' : esc(S.state));
+    $('o-next').innerHTML = n ? '<span class="k">Next</span><span class="v">' + esc(n.title) + '</span><span class="k t">' + hhmm(new Date(n.start)) + '</span>'
+      : '<span class="k">Group</span><span class="v">' + esc(ch.group) + '</span>';
+    $('o-progress').parentNode.style.display = g.now ? 'block' : 'none';
+    if (g.now) $('o-progress').style.width = passed(g.now) + '%';
     $('o-time').textContent = hhmm(now);
     $('o-date').textContent = dateStr(now);
     $('o-badges').innerHTML = '<span class="aspect"><i class="dot green"></i>Aspect: ' + (S.aspect === 'fit' ? 'Fit' : 'Fill') + '</span>' +
@@ -1476,10 +1517,18 @@
     $('clock-date').textContent = dateStr(now);
     $('h-time').textContent = hhmm(now);
     $('h-date').textContent = dateStr(now);
-    if (S.screen === 'live' && S.playing) renderLive();
+    // Without a stream only the guide's progress moves: once a minute is enough.
+    if (S.screen === 'live' && (S.playing || !now.getSeconds())) renderLive();
     var scr = screens[S.screen];
     if (scr && scr.tick) scr.tick();
   }
+
+  // Icons or a guide arrived.
+  Epg.onChange(function () {
+    $('o-logo').removeAttribute('data-url');
+    if (S.screen === 'live') { renderList(); renderInfo(); renderLive(); }
+    else if (S.screen === 'home' && H.rows.length) renderHomeRows();
+  });
 
   function start() {
     if (!Player.native) document.documentElement.classList.add('web');
@@ -1497,6 +1546,7 @@
     KEY: KEY,
     $: $, esc: esc, clamp: clamp, pad: pad, dur: dur, hhmm: hhmm, dateStr: dateStr, dayStr: dayStr, count: count,
     tint: tint, initials: initials, logoHtml: logoHtml, windowStart: windowStart, toast: toast,
+    image: imageDone,                           // for the <img> tags of logoHtml
     register: register,
     go: go,                                     // go(screen, arg)
     current: function () { return S.screen; },
@@ -1515,7 +1565,7 @@
 
   // Debug hook for tools/tvdebug.py and tools/webcheck.py.
   window.__tiptv = { S: S, PL: PL, Player: Player, play: play, zap: zap, goFull: goFull, goGuide: goGuide, render: render,
-    loadPlaylist: loadPlaylist, go: go, Playlists: Playlists, Library: Library, screens: screens };
+    loadPlaylist: loadPlaylist, go: go, Playlists: Playlists, Library: Library, screens: screens, Epg: Epg };
 
   // Start after every script (vod.js, settings.js) has registered its screens.
   document.addEventListener('DOMContentLoaded', start);

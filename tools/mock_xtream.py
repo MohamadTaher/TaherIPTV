@@ -9,9 +9,10 @@ Or Add M3U link > http://127.0.0.1:8766/get.php?username=demo&password=demo&type
 Implements player_api.php (account, live/vod/series categories and lists, get_series_info, get_vod_info),
 get.php (M3U with /live/, /movie/ and /series/ entries), SVG posters and backdrops (two movies in three and
 every other series have a backdrop, so both looks of the movies screen show), and stream URLs that redirect to
-public test videos. Login 'expired' / 'demo' answers with an expired account; any other login is rejected.
+public test videos. /epg/ serves a programme guide for the live channels, for the app opened with
+?guide=http://127.0.0.1:8766/epg/ (see app/js/epg.js). Login 'expired' / 'demo' answers with an expired account; any other login is rejected.
 """
-import json, sys, time
+import gzip, json, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
 
@@ -115,6 +116,19 @@ def backdrop(key):
             f'<path d="M0 600 L300 500 L520 590 L800 480 L1050 600 L1280 540 L1280 720 L0 720z" fill="hsl({h},30%,8%)"/></svg>').encode()
 
 
+def guide():
+    """XMLTV for the live channels: half-hour shows, from two hours ago to tomorrow."""
+    t0, out = int(time.time()) // 1800 * 1800 - 7200, ['<?xml version="1.0" encoding="UTF-8"?><tv>']
+    stamp = lambda t: time.strftime('%Y%m%d%H%M%S +0000', time.gmtime(t))
+    for c in LIVE:
+        out.append(f'<channel id="{c["stream_id"]}"><display-name>{c["name"]}</display-name></channel>')
+    for c in LIVE:
+        for i in range(56):
+            out.append(f'<programme start="{stamp(t0 + i * 1800)}" stop="{stamp(t0 + i * 1800 + 1800)}" channel="{c["stream_id"]}">'
+                       f'<title>{WORDS[(i + c["num"]) % 20]} &amp; {WORDS[(i * 3 + c["num"]) % 20]}</title></programme>')
+    return gzip.compress(''.join(out + ['</tv>']).encode())
+
+
 class H(BaseHTTPRequestHandler):
     def send(self, code, body, ctype='application/json', extra=None):
         self.send_response(code)
@@ -139,6 +153,8 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, poster(path[8:].rsplit('.', 1)[0]), 'image/svg+xml')
         if path.startswith('/backdrop/'):
             return self.send(200, backdrop(path[10:].rsplit('.', 1)[0]), 'image/svg+xml')
+        if path.startswith('/epg/'):
+            return self.send(200, guide(), 'application/octet-stream')
         parts = path.strip('/').split('/')
         if len(parts) == 4 and parts[0] in ('live', 'movie', 'series'):
             sid = int(parts[3].split('.')[0])
