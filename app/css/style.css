@@ -257,6 +257,8 @@ body.has-video .scrim {
 .i-logo .ini, .o-logo .ini { font-size: 29px; }
 .logo img, .i-logo img, .o-logo img { position: absolute; left: 4%; top: 6%; width: 92%; height: 88%; object-fit: contain; }
 .has-img .ini { visibility: hidden; }
+/* a mid-tone tile: black and white logos both stand out on it */
+.logo.has-img, .i-logo.has-img, .o-logo.has-img { background: linear-gradient(135deg, #7a839c, #5b647b); }
 
 .eq { display: flex; align-items: flex-end; height: 18px; margin-left: 10px; }
 .eq i { width: 3px; margin-left: 2px; background: var(--accent); animation: eq 1s ease-in-out infinite; }
@@ -359,6 +361,8 @@ body.has-video .scrim {
 .progress i { display: block; height: 4px; width: 0; border-radius: 4px; background: var(--accent); transition: width .4s; }
 .epg-next { margin-top: 16px; font-size: 23px; color: var(--muted); line-height: 1.4; }
 .epg-next b { color: var(--text-2); font-weight: 600; }
+.epg-row { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 36px; }
+.epg-row b { display: inline-block; width: 82px; font-variant-numeric: tabular-nums; }
 
 .legend {
   position: absolute; left: 0; right: 0; bottom: 22px; display: flex; align-items: center; justify-content: flex-end;
@@ -405,6 +409,8 @@ body.full .osd.show { opacity: 1; transform: translateY(0); }
 .osd-line { font-size: 26px; margin-top: 8px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .osd-line .k { color: var(--muted); margin-right: 8px; }
 .osd-line.next .v { color: var(--accent); }
+.osd-line .t { margin: 0 0 0 16px; font-variant-numeric: tabular-nums; }
+.osd-main .progress { margin-top: 12px; width: 620px; }
 .osd-right { text-align: right; margin-left: 32px; }
 .osd-time { font-size: 34px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.05; }
 .osd-date { font-size: 21px; color: var(--text-2); margin-top: 4px; }

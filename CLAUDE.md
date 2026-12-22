@@ -8,13 +8,18 @@ Repo: github.com/MohamadTaher/TaherIPTV.
 - `app/` is the packaged app: `config.xml`, `index.html`, `css/`, and in `js/`:
   `m3u.js` (playlist parser), `player.js` (AVPlay on the TV, `<video>` in a browser), `store.js` (storage,
   favourites and watch history per playlist), `xtream.js` (Xtream Codes API), `sources.js` (saved playlists,
-  loading M3U or Xtream into live/movies/series), `app.js` (home, live guide, playlists, remote keys, and the
+  loading M3U or Xtream into live/movies/series), `epg.js` (channel icons and the now/next guide), `app.js` (home, live guide, playlists, remote keys, and the
   `App` API other screens register with), `vod.js` (movies and series), `settings.js` (settings tabs).
-- `deploy.ps1` packages, signs (profile `TaherTV`), installs and launches on the TV: `pwsh -File deploy.ps1`.
+- `deploy.ps1` packages, signs (profile `TaherTV`), installs and launches on the TV: `pwsh -File deploy.ps1`,
+  or with `-TvIp <address>` for another TV.
 - `tools/tvdebug.py` drives the app on the TV over the DevTools protocol.
 - `app/playlists/test.m3u` is the verified test playlist (preset "Test channels"); use it for real testing.
 - `tools/mock_xtream.py` is a fake Xtream server (`mock-xtream` in `.claude/launch.json`, port 8766, login
   demo / demo) with live, movies, series and account data, for testing Xtream features in the browser.
+- `app/icons/` holds the channel icon addresses, built once by `node tools/icons.js` and shipped with the app; nothing
+  refreshes them. The programme guide has no server or job of ours: the TV itself loads epgshare01.online, one country
+  at a time, about once a day. `node tools/epgtest.js` checks `epg.js`; run it after touching that file. A browser cannot
+  reach the guide site: open the app with `?guide=http://127.0.0.1:8766/epg/` (`mock-xtream`) to see a guide there.
 - `node tools/playersim.js` runs `player.js` against a fake TV player and a fake clock. Run it after touching
   `player.js`. On a channel change the old channel keeps playing from its buffer while the new one connects on a
   second AVPlay player, then they swap; only the chosen channel is ever opened, and movies start alone.
